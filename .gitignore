@@ -1,0 +1,23 @@
+# Node / Vite (Frontend)
+**/node_modules
+**/dist
+**/dist-ssr
+*.local
+
+# Python / FastAPI (Backend)
+**/__pycache__/
+*.py[cod]
+*$py.class
+**/venv/
+**/env/
+**/ENV/
+.venv/
+
+# User Uploads & Runtime Data
+**/job-backend/uploads/*
+!**/job-backend/uploads/.gitkeep
+
+# Environment variables & OS files
+.env
+.DS_Store
+Thumbs.db

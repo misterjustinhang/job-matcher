@@ -1,0 +1,6 @@
+python=3.14
+pypdf=7.0.1
+python-docx=1.2.0
+sentence-transformers=6.3.0
+apscheduler=3.11.3
+

@@ -1,0 +1,5 @@
+Job match details to remember:
+Command to create and run frontend (React app):
+npm create vite@latest job-match -- --template react
+npm install
+npm run dev
