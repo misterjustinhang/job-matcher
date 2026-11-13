@@ -1,21 +1,25 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 
-export default function ResumeUploader() {
-  // States
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [error, setError] = useState("");
+interface ResumeUploaderProps {
+  onUploadSuccess?: (file: File) => void;
+}
+
+export default function ResumeUploader({ onUploadSuccess }: ResumeUploaderProps) {
+  // states
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [error, setError] = useState<string>("");
+  const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Allowed Media types and extensions for PDF and DOCX
   const allowedTypes = [
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ];
-
-  // Event Handlers
-  const handleFileChange = (e) => {
-    const file = e.target.files[0];
+  
+  const validateAndSetFile = (file: File | undefined) => {
     setError("");
-
     if (!file) {
       setSelectedFile(null);
       return;
@@ -25,106 +29,161 @@ export default function ResumeUploader() {
     if (!allowedTypes.includes(file.type)) {
       setError("Invalid file type. Please upload only PDF or DOCX files.");
       setSelectedFile(null);
-      e.target.value = null; // Reset the input 
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
-    // Optional: Validate file size (e.g., max 10MB)
-    const maxSize = 10 * 1024 * 1024; // 10MB
+    // Validate file size (max 10MB)
+    const maxSize = 10 * 1024 * 1024;
     if (file.size > maxSize) {
       setError("File size exceeds 10MB limit.");
       setSelectedFile(null);
-      e.target.value = null;
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
-
+    // set state
     setSelectedFile(file);
   };
+  
+  // event handlers
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    validateAndSetFile(e.target.files?.[0]);
+  };
 
-  const handleUpload = async () => {
-    if (!selectedFile) return; // If this state is false then we haven't selected a file
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
 
-    // construct HTTPS request using formData() class
-    const formData = new FormData(); 
-    formData.append("file", selectedFile);
+  const handleDragLeave = () => {
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    validateAndSetFile(e.dataTransfer.files?.[0]);
+  };
+
+  const clearFile = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedFile(null);
+    setError("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleMatchJobs = async () => {
+    if (!selectedFile) return;
+    setIsLoading(true);
+    setError("");
 
     try {
-      // make the HTTPS request
-      const response = await fetch("http://localhost:8000/upload/", {
-        method: "POST",
-        body: formData,
-      });
-      
-      // wait for HTTPS responses from backend
-      const data = await response.json();
+      // Ready to connect to your FastAPI endpoint (e.g., http://localhost:8000/upload)
+      const formData = new FormData();
+      formData.append("file", selectedFile);
 
-      if (!response.ok) {
-        throw new Error(data.detail || "Upload failed");
+      // Simulated delay for UI preview — replace with fetch("http://localhost:8000/...", ...)
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+
+      if (onUploadSuccess) {
+        onUploadSuccess(selectedFile);
       }
-
-      alert(`Success: ${data.message}`);
-      setSelectedFile(null);
     } catch (err) {
-      console.error(err);
-      alert(`Error: ${err.message}`);
+      setError("Failed to connect to the matching server.");
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  // The File Upload Element (UI)
+  const formatBytes = (bytes: number) => {
+    if (bytes === 0) return "0 Bytes";
+    const k = 1024;
+    const sizes = ["Bytes", "KB", "MB"];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
+  };
+  
+  // what app.jsx gets
   return (
-    <div className="max-w-md mx-auto p-6 bg-white rounded-xl shadow-md border border-gray-100">
-      <h2 className="text-lg font-semibold text-gray-800 mb-4">
-        Upload Document
-      </h2>
-
-      <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded-lg p-6 cursor-pointer hover:border-indigo-500 transition-colors bg-gray-50">
-        <div className="flex flex-col items-center justify-center pt-5 pb-6">
-          <svg
-            className="w-10 h-10 mb-3 text-gray-400"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-            />
-          </svg>
-          <p className="mb-2 text-sm text-gray-500">
-            <span className="font-semibold">Click to upload</span> or drag and
-            drop
-          </p>
-          <p className="text-xs text-gray-400">PDF or DOCX (MAX. 10MB)</p>
-        </div>
-        {/* The accept attribute restricts the file picker dialog */}
+    <div className="uploader-card">
+      <div
+        className={`dropzone ${isDragging ? "dragging" : ""} ${
+          selectedFile ? "has-file" : ""
+        }`}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        onClick={() => fileInputRef.current?.click()}
+      >
         <input
+          ref={fileInputRef}
           type="file"
-          className="hidden"
           accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           onChange={handleFileChange}
+          hidden
         />
-      </label>
+
+        {!selectedFile ? (
+          <div className="dropzone-prompt">
+            <div className="upload-icon-circle">
+              <svg
+                width="28"
+                height="28"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+            </div>
+            <h3>Drag & drop your resume here</h3>
+            <p>
+              or <span className="browse-link">browse files</span> from your computer
+            </p>
+            <span className="file-hint">Supports PDF or DOCX (Max 10MB)</span>
+          </div>
+        ) : (
+          <div className="file-preview-box" onClick={(e) => e.stopPropagation()}>
+            <div className="file-info">
+              <div className="file-badge">
+                {selectedFile.name.endsWith(".pdf") ? "PDF" : "DOCX"}
+              </div>
+              <div className="file-meta">
+                <span className="file-name">{selectedFile.name}</span>
+                <span className="file-size">{formatBytes(selectedFile.size)}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="remove-btn"
+              onClick={clearFile}
+              title="Remove file"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+      </div>
 
       {error && (
-        <p className="mt-3 text-sm text-red-600 font-medium">{error}</p>
-      )}
-
-      {selectedFile && (
-        <div className="mt-4 p-3 bg-indigo-50 rounded-lg flex items-center justify-between">
-          <span className="text-sm text-indigo-700 font-medium truncate max-w-[260px]">
-            {selectedFile.name}
-          </span>
-          <button
-            onClick={handleUpload}
-            className="px-4 py-1.5 bg-indigo-600 text-white text-sm font-medium rounded-md hover:bg-indigo-700 transition"
-          >
-            Upload
-          </button>
+        <div className="error-banner">
+          <span>⚠️ {error}</span>
         </div>
       )}
+
+      <button
+        type="button"
+        className="primary-match-btn"
+        disabled={!selectedFile || isLoading}
+        onClick={handleMatchJobs}
+      >
+        {isLoading ? "Analyzing Resume..." : "Find Matching Jobs"}
+      </button>
     </div>
   );
 }
