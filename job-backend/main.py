@@ -8,7 +8,7 @@ app = FastAPI()
 # Enable CORS (Cross-Origin Resource Sharing) for your React + Vite dev server
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],  # Change or expand in production
+    allow_origins=["http://localhost:5173"],  # what servers you are sharing resources with
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
