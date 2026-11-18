@@ -1,4 +1,4 @@
-# Job Match Web (Frontend)
+# How to setup frontend for this project
 
 React + Vite frontend for the my Job Matcher project.
 
