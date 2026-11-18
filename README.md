@@ -1,1 +1,4 @@
-# job-matcher
+# Job-Matcher
+This is a web application built on React + vite.js, FastAPI, and a PostgreSQL database to that allows a user to upload a resume then receive a list of top jobs that the web application has determined to be most "similiar" to the resume. 
+The application matches jobs to a given resume ulitizing semantic matching which is done by generating embeddings for jobs that are fetched via a API call to Jseaarch API and given resumes. It performs a SQL query that performs a cosine similarity check between job embeddings and a resume embedding which allows us to retrieve what should be the most "similiar" jobs inside the database.
+Setup instructions for this project are provided in seperate README files, one for the backend and one for the frontend.
