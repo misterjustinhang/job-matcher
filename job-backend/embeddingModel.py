@@ -1,223 +1,210 @@
 import hashlib
-from sentence_transformers import SentenceTransformer
-from psycopg2.extras import Json
+from typing import Any, Callable
+
+from psycopg2.extras import RealDictCursor
 
 from database import get_db_connection
+from interfaces import EmbeddingGenerator, JobRepository
 
-MODEL_NAME = "all-MiniLM-L6-v2"
-
-# Load model 
-model = SentenceTransformer(MODEL_NAME)
+DEFAULT_MODEL_NAME = "all-MiniLM-L6-v2"
 
 
-def generate_embedding(text: str) -> list[float]:
-    if not text or not text.strip():
-        raise ValueError("Cannot generate embedding from empty text.")
+class SentenceTransformerEmbeddingGenerator(EmbeddingGenerator):
+    def __init__(self, model_name: str = DEFAULT_MODEL_NAME, model: Any = None):
+        self.model_name = model_name
+        self._model = model
 
-    embedding = model.encode(
-        text,
-        normalize_embeddings=True
-    )
+    def _get_model(self) -> Any:
+        if self._model is None:
+            from sentence_transformers import SentenceTransformer
 
-    return embedding.tolist()
+            self._model = SentenceTransformer(self.model_name)
+        return self._model
+
+    def embed(self, text: str) -> list[float]:
+        if not text or not text.strip():
+            raise ValueError("Cannot generate embedding from empty text.")
+
+        model = self._get_model()
+        embedding = model.encode(text, normalize_embeddings=True)
+        return embedding.tolist()
 
 
-def create_job_text(job: dict) -> str:
-    # Combine relevant job information into one string to generate vectors with.
-    title = job.get('job_title', '')
-    city = job.get('job_city', '')
-    state = job.get('job_state', '')
-    country = job.get('job_country', '')
-    description = job.get('job_description', '')
+def create_job_text(job: dict[str, Any]) -> str:
+    title = job.get("job_title", "")
+    city = job.get("job_city", "")
+    state = job.get("job_state", "")
+    country = job.get("job_country", "")
+    description = job.get("job_description", "")
 
-    # Build a clean location string if available
     location_parts = [part for part in [city, state, country] if part]
-    location_str = ", ".join(location_parts) if location_parts else job.get('job_location', '')
+    location_str = ", ".join(location_parts) if location_parts else job.get("job_location", "")
 
-    return "\n".join([ # return text in a organized manner
+    return "\n".join([
         f"Job Title: {title}",
         f"Location: {location_str}",
-        f"Description: {description}"
+        f"Description: {description}",
     ]).strip()
 
 
-# Create hash to prevent unnecessary database updates (does not stop generating more of the same vectors tho)
 def create_content_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def save_jobs_to_db(jobs_list: list[dict]):
-    if not jobs_list:
-        print("No jobs to save.")
-        return 0
+class PgVectorJobRepository(JobRepository):
+    def __init__(self, connection_factory: Callable[[], Any] = get_db_connection):
+        self._connection_factory = connection_factory
 
-    if not isinstance(jobs_list, list):
-        raise TypeError("Expected jobs_list to be a list.")
+    def save_jobs(self, jobs: list[dict[str, Any]], embedding_generator: EmbeddingGenerator) -> int:
+        if not jobs:
+            print("No jobs to save.")
+            return 0
 
-    # Deduplicate the incoming batch by content hash / job_id first
-    seen_hashes = set() # will ensure that jobs from API call are unique
-    unique_batch = []
-    
-    for job in jobs_list:
-        if not isinstance(job, dict):
-            continue
-            
-        job_id = job.get("job_id")
-        title = job.get("job_title")
-        description = job.get("job_description")
+        if not isinstance(jobs, list):
+            raise TypeError("Expected jobs to be a list.")
 
-        if not job_id or not title or not description:
-            continue
+        seen_hashes: set[str] = set()
+        unique_batch: list[tuple[dict[str, Any], str, str, str]] = []
 
-        # Generate the hash to catch duplicates from the current API call
-        embedding_text = create_job_text(job)
-        content_hash = create_content_hash(embedding_text)
+        for job in jobs:
+            if not isinstance(job, dict):
+                continue
 
-        if content_hash not in seen_hashes:
-            seen_hashes.add(content_hash)
-            # Store the pre-calculated hash and text on the job dict to avoid recalculating
-            job["_computed_hash"] = content_hash
-            job["_computed_text"] = embedding_text
-            unique_batch.append(job)
+            job_id = job.get("job_id")
+            title = job.get("job_title")
+            description = job.get("job_description")
 
-    conn = get_db_connection()
-    cursor = conn.cursor()
+            if not job_id or not title or not description:
+                continue
 
-    insert_query = """
-        INSERT INTO jobs (
-            job_id, employer_name, employer_website, job_publisher, 
-            job_title, job_description, job_employment_type,
-            job_is_remote, job_city, job_state, job_country, job_location,
-            job_min_salary, job_max_salary, job_salary_currency, job_salary_period,
-            job_apply_link, job_google_link, job_posted_at, embedding,
-            embedding_hash
-        )
-        VALUES (
-            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
-        )
-        ON CONFLICT (embedding_hash)
-        DO UPDATE SET
-            job_id = EXCLUDED.job_id,
-            employer_name = EXCLUDED.employer_name,
-            job_title = EXCLUDED.job_title,
-            job_description = EXCLUDED.job_description,
-            job_location = EXCLUDED.job_location,
-            job_apply_link = EXCLUDED.job_apply_link,
-            embedding = EXCLUDED.embedding,
-            updated_at = NOW();
-    """
-
-    saved_count = 0
-
-    try:
-        for job in unique_batch:
             embedding_text = create_job_text(job)
             content_hash = create_content_hash(embedding_text)
-            embedding = generate_embedding(embedding_text)
 
-            city = job.get("job_city")
-            state = job.get("job_state")
-            country = job.get("job_country")
-            location = ", ".join(v for v in [city, state, country] if v)
+            if content_hash not in seen_hashes:
+                seen_hashes.add(content_hash)
+                city = job.get("job_city")
+                state = job.get("job_state")
+                country = job.get("job_country")
+                location = ", ".join(v for v in [city, state, country] if v)
+                unique_batch.append((job, embedding_text, content_hash, location))
 
-            cursor.execute(
-                insert_query,
-                (
-                    job.get("job_id"),
-                    job.get("employer_name"),
-                    job.get("employer_website"),
-                    job.get("job_publisher"),
-                    job.get("job_title"),
-                    job.get("job_description"),
-                    job.get("job_employment_type"),
-                    job.get("job_is_remote", False),
-                    city,
-                    state,
-                    country,
-                    location,
-                    job.get("job_min_salary"),
-                    job.get("job_max_salary"),
-                    job.get("job_salary_currency"),
-                    job.get("job_salary_period"),
-                    job.get("job_apply_link"),
-                    job.get("job_google_link"),
-                    job.get("job_posted_at_datetime_utc"),
-                    embedding,
-                    content_hash
-                )
+        conn = self._connection_factory()
+        cursor = conn.cursor()
+
+        insert_query = """
+            INSERT INTO jobs (
+                job_id, employer_name, employer_website, job_publisher,
+                job_title, job_description, job_employment_type,
+                job_is_remote, job_city, job_state, job_country, job_location,
+                job_min_salary, job_max_salary, job_salary_currency, job_salary_period,
+                job_apply_link, job_google_link, job_posted_at, embedding,
+                embedding_hash
             )
-            saved_count += cursor.rowcount
-
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        cursor.close()
-        conn.close()
-
-    print(f"Successfully inserted or updated {saved_count} unique jobs.")
-    return saved_count
-
-
-from psycopg2.extras import RealDictCursor
-
-def search_matching_jobs(resume_text: str, limit: int = 5):
-    """
-    Generates a resume embedding and searches PostgreSQL
-    using pgvector cosine distance, returning all fields required by the frontend.
-    """
-    if not resume_text.strip():
-        raise ValueError("Resume text cannot be empty.")
-
-    # Generate the resume embedding
-    resume_vector = generate_embedding(resume_text)
-
-    # Convert Python list into PostgreSQL vector format
-    vector_str = "[" + ",".join(map(str, resume_vector)) + "]"
-
-    conn = get_db_connection()
-    # Use RealDictCursor so rows are returned as dictionaries automatically
-    cursor = conn.cursor(cursor_factory=RealDictCursor)
-
-    try:
-        query = """
-            SELECT
-                job_id,
-                job_title,
-                employer_name,
-                job_description,
-                job_location,
-                job_publisher,
-                job_min_salary,
-                job_max_salary,
-                job_salary_currency,
-                job_salary_period,
-                job_apply_link,
-                1 - (embedding <=> %s::vector) AS similarity
-            FROM jobs
-            WHERE embedding IS NOT NULL
-            ORDER BY embedding <=> %s::vector ASC
-            LIMIT %s;
+            VALUES (
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+            )
+            ON CONFLICT (embedding_hash)
+            DO UPDATE SET
+                job_id = EXCLUDED.job_id,
+                employer_name = EXCLUDED.employer_name,
+                job_title = EXCLUDED.job_title,
+                job_description = EXCLUDED.job_description,
+                job_location = EXCLUDED.job_location,
+                job_apply_link = EXCLUDED.job_apply_link,
+                embedding = EXCLUDED.embedding,
+                updated_at = NOW();
         """
 
-        cursor.execute(
-            query,
-            (vector_str, vector_str, limit)
-        )
+        saved_count = 0
 
-        results = cursor.fetchall()
-        matched_jobs = []
+        try:
+            for job, embedding_text, content_hash, location in unique_batch:
+                embedding = embedding_generator.embed(embedding_text)
+                cursor.execute(
+                    insert_query,
+                    (
+                        job.get("job_id"),
+                        job.get("employer_name"),
+                        job.get("employer_website"),
+                        job.get("job_publisher"),
+                        job.get("job_title"),
+                        job.get("job_description"),
+                        job.get("job_employment_type"),
+                        job.get("job_is_remote", False),
+                        job.get("job_city"),
+                        job.get("job_state"),
+                        job.get("job_country"),
+                        location,
+                        job.get("job_min_salary"),
+                        job.get("job_max_salary"),
+                        job.get("job_salary_currency"),
+                        job.get("job_salary_period"),
+                        job.get("job_apply_link"),
+                        job.get("job_google_link"),
+                        job.get("job_posted_at_datetime_utc"),
+                        embedding,
+                        content_hash,
+                    ),
+                )
+                saved_count += cursor.rowcount
 
-        for row in results:
-            job_dict = dict(row)
-            # Convert similarity decimal to a 0-100 percentage score
-            similarity = job_dict.pop("similarity", 0.0)
-            job_dict["match_score"] = round(float(similarity) * 100, 1)
-            matched_jobs.append(job_dict)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cursor.close()
+            conn.close()
 
-        return matched_jobs
+        print(f"Successfully inserted or updated {saved_count} unique jobs.")
+        return saved_count
 
-    finally:
-        cursor.close()
-        conn.close()
+    def search_matching_jobs(
+        self,
+        query_text: str,
+        embedding_generator: EmbeddingGenerator,
+        limit: int = 5,
+    ) -> list[dict[str, Any]]:
+        if not query_text or not query_text.strip():
+            raise ValueError("Resume text cannot be empty.")
+
+        resume_vector = embedding_generator.embed(query_text)
+        vector_str = "[" + ",".join(map(str, resume_vector)) + "]"
+
+        conn = self._connection_factory()
+        cursor = conn.cursor(cursor_factory=RealDictCursor)
+
+        try:
+            query = """
+                SELECT
+                    job_id,
+                    job_title,
+                    employer_name,
+                    job_description,
+                    job_location,
+                    job_publisher,
+                    job_min_salary,
+                    job_max_salary,
+                    job_salary_currency,
+                    job_salary_period,
+                    job_apply_link,
+                    1 - (embedding <=> %s::vector) AS similarity
+                FROM jobs
+                WHERE embedding IS NOT NULL
+                ORDER BY embedding <=> %s::vector ASC
+                LIMIT %s;
+            """
+            cursor.execute(query, (vector_str, vector_str, limit))
+            results = cursor.fetchall()
+
+            matched_jobs: list[dict[str, Any]] = []
+            for row in results:
+                job_dict = dict(row)
+                similarity = job_dict.pop("similarity", 0.0)
+                job_dict["match_score"] = round(float(similarity) * 100, 1)
+                matched_jobs.append(job_dict)
+
+            return matched_jobs
+        finally:
+            cursor.close()
+            conn.close()
