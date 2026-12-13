@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env
+**/.env
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+job_match_web/node_modules/
+job_backend/uploads/*
+!job_backend/uploads/.gitkeep
