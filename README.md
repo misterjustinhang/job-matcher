@@ -50,6 +50,8 @@ conda install --file requirements.txt (reccomended)
 
 
 # Database Configuration (Using docker compose)
+Make sure Docker Desktop is installed and running.
+
 Run the following command in the terminal (can be out of environment or inside the environment just make sure you are in job-backend folder):
 
 docker compose up -d (Use to run database in background, init.sql will run on first startup on database server)
@@ -75,7 +77,7 @@ DB_PASSWORD=your_password
 DB_PORT=5432
 
 API Keys (e.g., JSearch via RapidAPI)
-RAPIDAPI_KEY=your_rapidapi_key_here
+RAPID_API_KEY=your_rapidapi_key_here
 
 
 # Running the Server
@@ -112,3 +114,21 @@ npm install (do this once)
 # 3. Run Server
 
 npm run dev
+
+# Running Tests
+Make sure you are at the root directory then run the command:
+pytest -v
+
+# Running Project From Container
+docker build -t job-matcher-app .
+docker run -d \
+  --name job-matcher \
+  -p 5173:5173 \
+  -p 8000:8000 \
+  -e DB_HOST=host.docker.internal \
+  -e DB_NAME=job-match-db \
+  -e DB_USER=postgres \
+  -e DB_PASSWORD=your_password \
+  -e DB_PORT=5432 \
+  -e RAPID_API_KEY=your_rapidapi_key_here \
+  job-matcher-app
