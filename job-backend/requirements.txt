@@ -10,4 +10,4 @@ requests==2.31.0
 numpy==1.26.4
 python-dotenv==1.0.1
 rapidfuzz==3.14.5
-pytest==9.20
+pytest==9.2.0
