@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from embeddingModel import PgVectorJobRepository, SentenceTransformerEmbeddingGenerator
 from interfaces import ResumeParser
 from jobCall import JSearchJobFetcher
-from matcher_service import JobMatchingService
+from matcherService import JobMatchingService
 from queryConstruct import DisciplineFuzzyQueryExtractor
 from resumeParser import parse_resume as default_parse_resume
 from scheduler import scheduler
