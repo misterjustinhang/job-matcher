@@ -1,8 +1,9 @@
-from rapidfuzz import process, fuzz
 import re
+from rapidfuzz import fuzz, process
 
-# Dictionary mapping academic fields to JSearch-friendly queries
-DISCIPLINES = {
+from interfaces import QueryExtractor
+
+DEFAULT_DISCIPLINES: dict[str, str] = {
     # --- Business, Finance & Accounting ---
     "accountancy": "Staff Accountant",
     "accounting": "Staff Accountant",
@@ -21,7 +22,6 @@ DISCIPLINES = {
     "human resources": "Human Resources Generalist",
     "management information systems": "Systems Analyst",
     "healthcare administration": "Healthcare Administrator",
-
     # --- Technology, Data & Engineering ---
     "computer science": "Software Engineer",
     "software engineering": "Software Engineer",
@@ -39,7 +39,6 @@ DISCIPLINES = {
     "mechatronics": "Mechatronics Engineer",
     "construction management": "Construction Project Manager",
     "surveying and geomatics": "Land Surveyor",
-
     # --- Sciences & Healthcare ---
     "biological sciences": "Biological Research Assistant",
     "biology": "Laboratory Technician",
@@ -58,7 +57,6 @@ DISCIPLINES = {
     "dietetics": "Clinical Dietitian",
     "pharmacy": "Pharmacy Associate",
     "pharmaceutical sciences": "Pharmaceutical Researcher",
-
     # --- Humanities, Arts & Social Sciences ---
     "anthropology": "Research Assistant",
     "applied communication": "Communications Specialist",
@@ -82,74 +80,88 @@ DISCIPLINES = {
     "geography": "GIS Analyst",
     "theater": "Production Assistant",
     "music": "Music Instructor",
-
     # --- Education & Leadership ---
     "curriculum and instruction": "Instructional Designer",
     "special education": "Special Education Teacher",
     "early childhood education": "Preschool Teacher",
     "educational administration": "Education Administrator",
     "higher education": "Academic Advisor",
-    "teacher leader": "Instructional Coach"
+    "teacher leader": "Instructional Coach",
 }
 
-def clean_resume_text(text: str) -> str:
-    # Removes noise words (degree levels, formats, filler) to isolate core subjects.
-    text_lower = text.lower()
-    
-    # Remove common academic noise words found in university catalogs/resumes
-    noise_words = [
-        "undergrad", "grad", "graduate", "online", "doc", "doctorate", 
-        "certificate", "certification", "minor", "major", "bachelor", 
-        "master", "science", "arts", "of", "in", "and", "the", "with"
-    ]
-    
-    # Use regex to strip standalone noise words
-    pattern = r'\b(' + '|'.join(noise_words) + r')\b'
-    cleaned = re.sub(pattern, '', text_lower)
-    
-    # Clean up extra whitespace
-    return re.sub(r'\s+', ' ', cleaned).strip()
+DEFAULT_NOISE_WORDS = [
+    "undergrad",
+    "grad",
+    "graduate",
+    "online",
+    "doc",
+    "doctorate",
+    "certificate",
+    "certification",
+    "minor",
+    "major",
+    "bachelor",
+    "master",
+    "science",
+    "arts",
+    "of",
+    "in",
+    "and",
+    "the",
+    "with",
+]
 
-def extract_search_query_from_resume(resume_text: str) -> str:
-    
-    # Fuzzy matches the cleaned resume text against the discipline list 
-    # to output a precise, broad-spectrum JSearch query.
-    
-    cleaned_resume = clean_resume_text(resume_text)
-    
-    # Search line by line or phrase by phrase for high-confidence matches
-    lines = [line.strip() for line in cleaned_resume.split("\n") if line.strip()]
-    
-    best_overall_match = "Entry Level Professional"
-    highest_score = 0
-    
-    for line in lines[:15]: # Scan header and summary area first
-        match_result = process.extractOne(
-            line, 
-            list(DISCIPLINES.keys()), 
-            scorer=fuzz.partial_ratio
+
+class DisciplineFuzzyQueryExtractor(QueryExtractor):
+    def __init__(
+        self,
+        disciplines: dict[str, str] | None = None,
+        noise_words: list[str] | None = None,
+        header_threshold: int = 80,
+        global_threshold: int = 65,
+    ):
+        self.disciplines = disciplines if disciplines is not None else DEFAULT_DISCIPLINES
+        self.noise_words = noise_words if noise_words is not None else DEFAULT_NOISE_WORDS
+        self.header_threshold = header_threshold
+        self.global_threshold = global_threshold
+        self._noise_pattern = re.compile(
+            r"\b(" + "|".join(re.escape(w) for w in self.noise_words) + r")\b"
         )
-        if match_result:
-            matched_key, score, _ = match_result
-            if score > highest_score:
-                highest_score = score
-                best_overall_match = DISCIPLINES[matched_key]
 
-    # If high confidence found in the header, return it
-    if highest_score >= 80:
-        return best_overall_match
+    def clean_text(self, text: str) -> str:
+        cleaned = self._noise_pattern.sub("", text.lower())
+        return re.sub(r"\s+", " ", cleaned).strip()
 
-    # If can't find something in header, scan the entire document text against the keys
-    global_match = process.extractOne(
-        cleaned_resume, 
-        list(DISCIPLINES.keys()), 
-        scorer=fuzz.token_set_ratio
-    )
-    
-    if global_match:
-        matched_key, score, _ = global_match
-        if score > 65:
-            return DISCIPLINES[matched_key]
+    def extract_query(self, resume_text: str) -> str:
+        cleaned_resume = self.clean_text(resume_text)
+        lines = [line.strip() for line in cleaned_resume.split("\n") if line.strip()]
 
-    # Ultimate fallback if text is sparse or completely unmatched
-    return "Entry Level"
+        best_overall_match = "Entry Level Professional"
+        highest_score = 0
+
+        for line in lines[:15]:
+            match_result = process.extractOne(
+                line,
+                list(self.disciplines.keys()),
+                scorer=fuzz.partial_ratio,
+            )
+            if match_result:
+                matched_key, score, _ = match_result
+                if score > highest_score:
+                    highest_score = score
+                    best_overall_match = self.disciplines[matched_key]
+
+        if highest_score >= self.header_threshold:
+            return best_overall_match
+
+        global_match = process.extractOne(
+            cleaned_resume,
+            list(self.disciplines.keys()),
+            scorer=fuzz.token_set_ratio,
+        )
+        if global_match:
+            matched_key, score, _ = global_match
+            if score > self.global_threshold:
+                return self.disciplines[matched_key]
+
+        return "Entry Level"
