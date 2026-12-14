@@ -58,7 +58,7 @@ docker compose up -d (Use to run database in background, init.sql will run on fi
 
 Additonal docker commands of note:
 
-docker compose down (Stop database)
+docker stop job-matcher-db (Stop running container with database)
 
 docker compose down -v && docker compose up -d (Wipe database and re-run init.sql again)
 
@@ -120,7 +120,9 @@ Make sure you are at the root directory and inside conda environment then run th
 pytest -v
 
 # Running Project From Container
-docker build -t job-matcher-app .
+Run the command (will take a considerable amount of time about 20 minutes):
+docker build -t job-matcher-app . 
+Then use this command (with .env file information) also note this replace \ with ` if running command on powershell: 
 docker run -d \
   --name job-matcher \
   -p 5173:5173 \
@@ -132,3 +134,24 @@ docker run -d \
   -e DB_PORT=5432 \
   -e RAPID_API_KEY=your_rapidapi_key_here \
   job-matcher-app
+
+or 
+
+docker run -d `
+  --name job-matcher `
+  -p 5173:5173 `
+  -p 8000:8000 `
+  -e DB_HOST=host.docker.internal `
+  -e DB_NAME=job-match-db `
+  -e DB_USER=admin `
+  -e DB_PASSWORD=your_password `
+  -e DB_PORT=5432 `
+  -e RAPID_API_KEY=your_rapid_api_key_here `
+  job-matcher-app
+
+  Additional Docker Commands:
+  Stop running container-
+  docker stop job-matcher
+  Remove stopped container-
+  docker stop job-matcher
+  
