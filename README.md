@@ -40,13 +40,13 @@ conda activate job-matcher-env
 
 # 3. Install Dependencies
 
-Install all required Python packages using pip or conda install within your active Conda environment:
+Install all required Python packages using pip or conda install within your active Conda environment (make sure inside job-backend folder):
 
 pip install -r requirements.txt 
 
 or
 
-conda install --file requirements.txt (reccomended)
+conda install --file requirements.txt
 
 
 # Database Configuration (Using docker compose)
@@ -73,7 +73,7 @@ Database Connection
 DB_HOST=localhost
 DB_NAME=job-match-db
 DB_USER=postgres
-DB_PASSWORD=your_password
+DB_PASSWORD=postgres
 DB_PORT=5432
 
 API Keys (e.g., JSearch via RapidAPI)
@@ -82,7 +82,7 @@ RAPID_API_KEY=your_rapidapi_key_here
 
 # Running the Server
 
-The backend entry point is located in apiEndpoints.py. Start the FastAPI development server using Uvicorn:
+The backend entry point is located in apiEndpoints.py. Start the FastAPI development server using Uvicorn (make sure inside job-backend folder): 
 
 uvicorn apiEndpoints:app --reload
 

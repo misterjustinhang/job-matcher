@@ -1,7 +1,7 @@
 services:
   db:
     image: pgvector/pgvector:pg17
-    container_name: job-matcher-db
+    container_name: job-match-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${DB_USER:-postgres}
