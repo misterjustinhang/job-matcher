@@ -116,7 +116,7 @@ npm install (do this once)
 npm run dev
 
 # Running Tests
-Make sure you are at the root directory then run the command:
+Make sure you are at the root directory and inside conda environment then run the command:
 pytest -v
 
 # Running Project From Container
