@@ -56,7 +56,7 @@ Run the following command in the terminal (can be out of environment or inside t
 
 docker compose up -d (Use to run database in background, init.sql will run on first startup on database server)
 
-Additonal docker commands of note:
+Additonal docker commands of note (run inside job-backend folder):
 
 docker stop job-matcher-db (Stop running container with database)
 
@@ -117,12 +117,18 @@ npm run dev
 
 # Running Tests
 Make sure you are at the root directory and inside conda environment then run the command:
+
 pytest -v
 
-# Running Project From Container
+# Running Project From Container (Intial Setup)
+Note this will not run the whole project, still will have to run the database using docker compose.
+
 Run the command (will take a considerable amount of time about 20 minutes):
+
 docker build -t job-matcher-app . 
+
 Then use this command (with .env file information) also note this replace \ with ` if running command on powershell: 
+```
 docker run -d \
   --name job-matcher \
   -p 5173:5173 \
@@ -134,9 +140,11 @@ docker run -d \
   -e DB_PORT=5432 \
   -e RAPID_API_KEY=your_rapidapi_key_here \
   job-matcher-app
+```
 
 or 
 
+```
 docker run -d `
   --name job-matcher `
   -p 5173:5173 `
@@ -148,10 +156,18 @@ docker run -d `
   -e DB_PORT=5432 `
   -e RAPID_API_KEY=your_rapid_api_key_here `
   job-matcher-app
+```
+ # Additional Docker Commands:
+  Start existing container:
 
-  Additional Docker Commands:
-  Stop running container-
+  docker start job-matcher
+
+  Stop running container:
+
   docker stop job-matcher
-  Remove stopped container-
-  docker stop job-matcher
-  
+
+  Remove stopped container:
+
+  docker rm job-matcher
+
+ 
