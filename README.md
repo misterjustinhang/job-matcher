@@ -60,7 +60,7 @@ Additonal docker commands of note (run inside job-backend folder):
 
 docker stop job-matcher-db (Stop running container with database)
 
-docker compose down -v && docker compose up -d (Wipe database and re-run init.sql again)
+docker compose down -v (Wipe database)
 
 
 # Create .env and set environment variables (.env)
